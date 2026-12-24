@@ -32,10 +32,14 @@ class WordMeaning {
   const WordMeaning({
     required this.partOfSpeech,
     required this.definitions,
+    this.synonyms = const [],
+    this.antonyms = const [],
   });
 
   final String partOfSpeech;
   final List<WordDefinition> definitions;
+  final List<String> synonyms;
+  final List<String> antonyms;
 
   factory WordMeaning.fromJson(Map<String, dynamic> json) {
     final definitions = json['definitions'] as List<dynamic>? ?? [];
@@ -46,12 +50,16 @@ class WordMeaning {
           .map(WordDefinition.fromJson)
           .where((definition) => definition.definition.isNotEmpty)
           .toList(),
+      synonyms: _stringList(json['synonyms']),
+      antonyms: _stringList(json['antonyms']),
     );
   }
 
   Map<String, dynamic> toJson() => {
         'partOfSpeech': partOfSpeech,
         'definitions': definitions.map((definition) => definition.toJson()).toList(),
+        'synonyms': synonyms,
+        'antonyms': antonyms,
       };
 }
 
@@ -92,10 +100,14 @@ class DictionaryEntry {
 
   List<String> get synonyms => _unique([
         for (final meaning in meanings)
+          ...meaning.synonyms,
+        for (final meaning in meanings)
           for (final definition in meaning.definitions) ...definition.synonyms,
       ]);
 
   List<String> get antonyms => _unique([
+        for (final meaning in meanings)
+          ...meaning.antonyms,
         for (final meaning in meanings)
           for (final definition in meaning.definitions) ...definition.antonyms,
       ]);

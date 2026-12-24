@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import 'package:wordiva/data/learning_data.dart';
 import 'package:wordiva/models/dictionary_entry.dart';
 import 'package:wordiva/providers/auth_provider.dart';
+import 'package:wordiva/providers/settings_provider.dart';
 import 'package:wordiva/services/dictionary_service.dart';
 import 'package:wordiva/services/progress_storage.dart';
 import 'package:wordiva/services/vocabulary_storage.dart';
@@ -324,6 +325,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
   @override
   Widget build(BuildContext context) {
     final user = context.watch<AuthProvider>().user;
+    final settings = context.watch<SettingsProvider>();
     final name = user?.fullName.split(' ').first ?? 'Learner';
     final colors = Theme.of(context).colorScheme;
     return RefreshIndicator(
@@ -335,31 +337,40 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
         controller: _scrollController,
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
         children: [
-          Row(
-            children: [
-              const WordivaMark(size: 44),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Welcome, $name',
-                      style: Theme.of(context).textTheme.headlineSmall
-                          ?.copyWith(
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.5,
-                          ),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final markSize = constraints.maxWidth < 320
+                  ? 48.0
+                  : constraints.maxWidth < 600
+                  ? 56.0
+                  : 64.0;
+              return Row(
+                children: [
+                  WordivaMark(size: markSize),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Welcome, $name',
+                          style: Theme.of(context).textTheme.headlineSmall
+                              ?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -0.5,
+                              ),
+                        ),
+                        Text(
+                          'Grow your vocabulary. Find your voice.',
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(color: colors.onSurfaceVariant),
+                        ),
+                      ],
                     ),
-                    Text(
-                      'Grow your vocabulary. Find your voice.',
-                      style: Theme.of(context).textTheme.bodyMedium
-                          ?.copyWith(color: colors.onSurfaceVariant),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+                  ),
+                ],
+              );
+            },
           ),
           const SizedBox(height: 18),
           _SearchBox(
@@ -405,6 +416,14 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                   (f) =>
                       f.word.toLowerCase() == _dailyEntry!.word.toLowerCase(),
                 ),
+            notificationEnabled: settings.dailyWordNotification,
+            onToggleNotification: () async {
+              await settings.setDailyWordNotification(
+                !settings.dailyWordNotification,
+              );
+              final message = settings.notificationMessage;
+              if (message != null && mounted) _showMessage(message);
+            },
             onOpen: _dailyEntry == null
                 ? null
                 : () => _openWord(_dailyEntry!.word),
@@ -431,7 +450,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                 physics: const NeverScrollableScrollPhysics(),
                 mainAxisSpacing: 12,
                 crossAxisSpacing: 12,
-                childAspectRatio: 1.15,
+                childAspectRatio: constraints.maxWidth < 400 ? 1 : 1.15,
                 children: [
                   _DashCard(
                     icon: Icons.menu_book_rounded,
@@ -823,6 +842,8 @@ class _DailyWordCard extends StatelessWidget {
     required this.loading,
     required this.message,
     required this.isFavorite,
+    required this.notificationEnabled,
+    required this.onToggleNotification,
     required this.onOpen,
     required this.onSave,
     required this.onPlay,
@@ -831,6 +852,8 @@ class _DailyWordCard extends StatelessWidget {
   final bool loading;
   final String? message;
   final bool isFavorite;
+  final bool notificationEnabled;
+  final VoidCallback onToggleNotification;
   final VoidCallback? onOpen;
   final VoidCallback? onSave;
   final VoidCallback? onPlay;
@@ -864,6 +887,18 @@ class _DailyWordCard extends StatelessWidget {
                 ),
               ),
               const Spacer(),
+              IconButton(
+                tooltip: notificationEnabled
+                    ? 'Turn off Word of the Day notifications'
+                    : 'Turn on Word of the Day notifications',
+                onPressed: onToggleNotification,
+                icon: Icon(
+                  notificationEnabled
+                      ? Icons.notifications_active_outlined
+                      : Icons.notifications_none_outlined,
+                  color: notificationEnabled ? colors.primary : null,
+                ),
+              ),
               if (onPlay != null)
                 IconButton(
                   tooltip: 'Play pronunciation',

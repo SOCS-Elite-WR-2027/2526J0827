@@ -195,4 +195,27 @@ void main() {
     expect(restored.antonyms, ['dim']);
     expect(restored.audioUrl, 'https://example.com/bright.mp3');
   });
+
+  test('includes meaning-level synonyms and antonyms from the API', () {
+    final entry = DictionaryEntry.fromJson({
+      'word': 'bright',
+      'meanings': [
+        {
+          'partOfSpeech': 'adjective',
+          'synonyms': ['vivid'],
+          'antonyms': ['dull'],
+          'definitions': [
+            {
+              'definition': 'Giving out or reflecting much light.',
+              'synonyms': ['shining'],
+              'antonyms': ['dim'],
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(entry.synonyms, ['vivid', 'shining']);
+    expect(entry.antonyms, ['dull', 'dim']);
+  });
 }

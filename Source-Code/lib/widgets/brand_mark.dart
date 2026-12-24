@@ -11,7 +11,7 @@ class WordivaMark extends StatelessWidget {
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: scheme.primary,
+        color: scheme.primaryContainer,
         borderRadius: BorderRadius.circular(size * 0.32),
         boxShadow: [
           BoxShadow(
@@ -21,14 +21,27 @@ class WordivaMark extends StatelessWidget {
           ),
         ],
       ),
+      clipBehavior: Clip.antiAlias,
       alignment: Alignment.center,
-      child: Text(
-        'W',
-        style: TextStyle(
-          color: scheme.onPrimary,
-          fontWeight: FontWeight.w900,
-          fontSize: size * 0.54,
-          height: 1,
+      child: Image.asset(
+        'assets/images/wordiva.png',
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        filterQuality: FilterQuality.high,
+        errorBuilder: (context, error, stackTrace) => ColoredBox(
+          color: scheme.primary,
+          child: Center(
+            child: Text(
+              'W',
+              style: TextStyle(
+                color: scheme.onPrimary,
+                fontWeight: FontWeight.w900,
+                fontSize: size * 0.54,
+                height: 1,
+              ),
+            ),
+          ),
         ),
       ),
     );

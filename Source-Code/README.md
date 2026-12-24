@@ -21,6 +21,13 @@ flutter build apk --release
 For Android, connect a device or start an emulator first. For web, use the Chrome
 command above.
 
+## Android launcher icon
+
+The Android launcher icons are generated from
+`assets/images/ChatGPT Image Dec 21, 2026, 03_05_36 PM.png` using
+`flutter_launcher_icons`. To regenerate them, run
+`dart run flutter_launcher_icons` from `Source-Code`.
+
 ## Dictionary services
 
 - Dictionary definitions, phonetics, pronunciations, examples, synonyms, and

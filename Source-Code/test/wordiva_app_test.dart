@@ -7,6 +7,7 @@ import 'package:wordiva/providers/settings_provider.dart';
 import 'package:wordiva/screens/auth/login_screen.dart';
 import 'package:wordiva/screens/root_shell.dart';
 import 'package:wordiva/services/auth_service.dart';
+import 'package:wordiva/widgets/brand_mark.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -57,6 +58,22 @@ void main() {
 
     expect(find.text('Wordiva'), findsWidgets);
     expect(find.textContaining('Welcome,'), findsOneWidget);
+    final wideHomeMark = find.byWidgetPredicate(
+      (widget) => widget is WordivaMark && widget.size == 64,
+    );
+    expect(wideHomeMark, findsOneWidget);
+    expect(tester.getSize(wideHomeMark).width, 64);
+
+    tester.view.physicalSize = const Size(390, 1200);
+    await tester.pumpAndSettle();
+    final phoneHomeMark = find.byWidgetPredicate(
+      (widget) => widget is WordivaMark && widget.size == 56,
+    );
+    expect(phoneHomeMark, findsOneWidget);
+    expect(tester.getSize(phoneHomeMark).width, 56);
+    expect(tester.takeException(), isNull);
+    tester.view.physicalSize = const Size(800, 1200);
+    await tester.pumpAndSettle();
 
     await tester.tap(find.text('Learn'));
     await tester.pumpAndSettle();

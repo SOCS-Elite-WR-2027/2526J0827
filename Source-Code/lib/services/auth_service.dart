@@ -13,6 +13,30 @@ class AuthException implements Exception {
   String toString() => message;
 }
 
+class PasswordHasher {
+  static const iterations = 100000;
+
+  static String derive(
+    String password,
+    String salt, {
+    int iterations = PasswordHasher.iterations,
+  }) {
+    if (iterations < 1) {
+      throw ArgumentError.value(iterations, 'iterations', 'Must be positive.');
+    }
+    final hmac = Hmac(sha256, utf8.encode(password));
+    var u = hmac.convert([...utf8.encode(salt), 0, 0, 0, 1]).bytes;
+    final result = Uint8List.fromList(u);
+    for (var i = 1; i < iterations; i++) {
+      u = hmac.convert(u).bytes;
+      for (var j = 0; j < result.length; j++) {
+        result[j] ^= u[j];
+      }
+    }
+    return base64.encode(result);
+  }
+}
+
 abstract class SecureStore {
   Future<String?> read(String key);
   Future<void> write(String key, String value);
@@ -80,14 +104,20 @@ class AuthService {
 
   String _normalizeEmail(String email) => email.trim().toLowerCase();
 
-  String _hashPassword(String password, String salt, {String algorithm = 'pbkdf2'}) {
-    if (algorithm == 'sha256') {
-      return sha256.convert(utf8.encode('$salt::$password')).toString();
-    }
-    return _pbkdf2(password, salt);
+  String _hashPassword(
+    String password,
+    String salt, {
+    String algorithm = 'pbkdf2-sha256',
+  }) {
+    return switch (algorithm) {
+      'sha256' => sha256.convert(utf8.encode('$salt::$password')).toString(),
+      'pbkdf2' => _legacyPbkdf2(password, salt),
+      'pbkdf2-sha256' => PasswordHasher.derive(password, salt),
+      _ => throw const AuthException('Unsupported password hash format.'),
+    };
   }
 
-  String _pbkdf2(String password, String salt) {
+  String _legacyPbkdf2(String password, String salt) {
     final hmac = Hmac(sha256, utf8.encode(salt));
     final passwordBytes = utf8.encode(password);
     final block = Uint8List.fromList(
@@ -142,7 +172,7 @@ class AuthService {
       ),
       passwordHash: _hashPassword(password, salt),
       salt: salt,
-      algorithm: 'pbkdf2',
+      algorithm: 'pbkdf2-sha256',
     );
     users.add(user);
     await _saveUsers(users);
@@ -169,12 +199,12 @@ class AuthService {
     if (hash != user.passwordHash) {
       throw const AuthException('Incorrect password.');
     }
-    if (user.algorithm != 'pbkdf2') {
+    if (user.algorithm != 'pbkdf2-sha256') {
       final salt = _makeSalt();
       users[index] = user.copyWith(
         passwordHash: _hashPassword(password, salt),
         salt: salt,
-        algorithm: 'pbkdf2',
+        algorithm: 'pbkdf2-sha256',
       );
       await _saveUsers(users);
     }
@@ -256,7 +286,7 @@ class AuthService {
     users[index] = users[index].copyWith(
       passwordHash: _hashPassword(newPassword, salt),
       salt: salt,
-      algorithm: 'pbkdf2',
+      algorithm: 'pbkdf2-sha256',
     );
     await _saveUsers(users);
     await _secure.delete('$_resetKeyPrefix$normalized');
@@ -287,7 +317,7 @@ class AuthService {
     users[index] = user.copyWith(
       passwordHash: _hashPassword(newPassword, salt),
       salt: salt,
-      algorithm: 'pbkdf2',
+      algorithm: 'pbkdf2-sha256',
     );
     await _saveUsers(users);
   }
