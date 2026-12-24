@@ -8,11 +8,15 @@
 ```text
 Build a mobile application with Flutter.
 
-App name: <YOUR APP NAME>
-Statement: <1-2 lines: what the app does, and who it is for>
-Outcome: <1-2 lines: what "done" looks like when you open the app>
-Template: <TEMPLATE REPO URL, or the folder path on this machine>
-Working folder: Source-Code (the Flutter project lives and runs from here)
+Language & Communication
+Domain
+Wordiva
+
+Problem Description & Solution
+People need an accessible way to improve their knowledge of daily word and use it in everyday situations. This solution provides simple explanations and topic-based practice to support communication skills.
+
+Application Outcome / Use
+Learners can search and study daily word with examples or practice activities, check their understanding, and revisit saved items.
 
 STANDING RULES - apply to every step below:
 - COMMIT CHECKPOINT: after finishing a step, or after any change at all, list the changed files
