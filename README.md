@@ -1,4 +1,4 @@
-﻿# Wordiva
+# Wordiva
 
 ## 1. Name of the App
 **Wordiva** – English Vocabulary and Communication Learning App
@@ -95,3 +95,6 @@ cd "test application/Source-Code"
 flutter pub get
 flutter run
 ```
+
+## Repository
+Student repository - Deepasri V - 2526J0827
