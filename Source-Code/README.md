@@ -70,9 +70,10 @@ To enable production Firebase Authentication:
 ## Local preferences and notifications
 
 Favourites, recent searches, cached dictionary responses, quiz progress, theme,
-and the daily-word reminder preference are stored on-device. The reminder switch
-currently saves the preference only; actual scheduled notifications require a
-notification plugin, platform permissions, and scheduling configuration.
+and the daily-word reminder preference are stored on-device. Wordiva schedules
+the daily reminder for 9:00 AM on Android, iOS, and macOS after notification
+permission is granted. Web and unsupported desktop targets save the preference
+but cannot schedule local notifications.
 
 ## Learning content
 

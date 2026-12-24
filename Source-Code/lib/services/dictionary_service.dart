@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -37,14 +37,30 @@ class DictionaryService {
     }
 
     final decoded = jsonDecode(response.body);
-    if (decoded is! List || decoded.isEmpty || decoded.first is! Map<String, dynamic>) {
+    if (decoded is! List) {
       throw const FormatException('The dictionary returned an unexpected response.');
     }
-    final entry = DictionaryEntry.fromJson(decoded.first as Map<String, dynamic>);
-    if (entry.word.isEmpty || entry.meanings.isEmpty) {
-      throw const FormatException('The dictionary entry did not contain meanings.');
+    final entries = decoded
+        .whereType<Map<String, dynamic>>()
+        .map(DictionaryEntry.fromJson)
+        .where((entry) => entry.word.isNotEmpty && entry.meanings.isNotEmpty)
+        .toList();
+    if (entries.isEmpty) {
+      throw const FormatException(
+        'The dictionary entry did not contain meanings.',
+      );
     }
-    return entry;
+    return DictionaryEntry(
+      word: entries.first.word,
+      phonetic: entries
+          .map((entry) => entry.phonetic)
+          .firstWhere(
+            (phonetic) => phonetic?.isNotEmpty == true,
+            orElse: () => null,
+          ),
+      phonetics: entries.expand((entry) => entry.phonetics).toList(),
+      meanings: entries.expand((entry) => entry.meanings).toList(),
+    );
   }
 
   Future<List<String>> suggestions(String query, {int limit = 6}) async {
@@ -86,4 +102,3 @@ String networkErrorMessage(Object error) {
   }
   return 'The dictionary could not be loaded. Please try again.';
 }
-

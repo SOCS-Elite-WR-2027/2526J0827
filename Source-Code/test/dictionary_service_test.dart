@@ -105,6 +105,60 @@ void main() {
       },
     );
 
+    test('combines all dictionary entries returned for a headword', () async {
+      final service = DictionaryService(
+        client: MockClient(
+          (_) async => http.Response.bytes(
+            utf8.encode(
+              jsonEncode([
+                {
+                  'word': 'conduct',
+                  'phonetics': [
+                    {
+                      'text': '/ˈkɒndʌkt/',
+                      'audio': 'https://example.com/noun.mp3',
+                    },
+                  ],
+                  'meanings': [
+                    {
+                      'partOfSpeech': 'noun',
+                      'definitions': [
+                        {'definition': 'The manner in which a person behaves.'},
+                      ],
+                    },
+                  ],
+                },
+                {
+                  'word': 'conduct',
+                  'phonetic': '/kənˈdʌkt/',
+                  'meanings': [
+                    {
+                      'partOfSpeech': 'verb',
+                      'definitions': [
+                        {'definition': 'To organize and carry out.'},
+                      ],
+                    },
+                  ],
+                },
+              ]),
+            ),
+            200,
+            headers: const {'content-type': 'application/json; charset=utf-8'},
+          ),
+        ),
+      );
+
+      final entry = await service.lookup('conduct');
+
+      expect(entry.meanings.map((meaning) => meaning.partOfSpeech), [
+        'noun',
+        'verb',
+      ]);
+      expect(entry.phonetic, '/kənˈdʌkt/');
+      expect(entry.audioUrl, 'https://example.com/noun.mp3');
+      service.close();
+    });
+
     test('reports an unknown word distinctly', () async {
       final service = DictionaryService(
         client: MockClient((_) async => http.Response('Not found', 404)),
