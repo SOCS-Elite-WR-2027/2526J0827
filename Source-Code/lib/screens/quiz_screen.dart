@@ -4,6 +4,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:wordiva/data/learning_data.dart';
 import 'package:wordiva/services/progress_storage.dart';
 
+bool _isCorrectAnswer(String? selected, String answer) =>
+    selected?.trim().toLowerCase() == answer.trim().toLowerCase();
+
 class QuizScreen extends StatefulWidget {
   const QuizScreen({super.key, this.topicNotifier});
   final ValueNotifier<String?>? topicNotifier;
@@ -45,7 +48,8 @@ class _QuizScreenState extends State<QuizScreen> {
   int get _score => _answers.indexed
       .where(
         (item) =>
-            item.$2?.toLowerCase() == _questions[item.$1].answer.toLowerCase(),
+            item.$1 < _questions.length &&
+            _isCorrectAnswer(item.$2, _questions[item.$1].answer),
       )
       .length;
 
@@ -105,12 +109,12 @@ class _QuizScreenState extends State<QuizScreen> {
     final source = requestedTopic == null
         ? kTopics.expand((t) => t.words).toList()
         : kTopics
-            .firstWhere(
-              (t) => t.name == requestedTopic,
-              orElse: () => kTopics.first,
-            )
-            .words
-            .toList();
+              .firstWhere(
+                (t) => t.name == requestedTopic,
+                orElse: () => kTopics.first,
+              )
+              .words
+              .toList();
     final allWords = kTopics.expand((t) => t.words).toList();
     source.shuffle(_rand);
     final picked = source.take(6).toList();
@@ -153,17 +157,17 @@ class _QuizScreenState extends State<QuizScreen> {
     }
     if (picked.isNotEmpty) {
       final matchingWord = picked.last;
-      final otherMeanings = allWords
-          .where((w) => w.word != matchingWord.word)
-          .map((w) => w.meaning)
-          .toSet()
-          .toList()
-        ..shuffle(_rand);
+      final otherMeanings =
+          allWords
+              .where((w) => w.word != matchingWord.word)
+              .map((w) => w.meaning)
+              .toSet()
+              .toList()
+            ..shuffle(_rand);
       final meaningOptions = <String>{
         matchingWord.meaning,
         ...otherMeanings.take(3),
-      }.toList()
-        ..shuffle(_rand);
+      }.toList()..shuffle(_rand);
       qs.add(
         _QuizQuestion(
           type: _QType.matching,
@@ -230,7 +234,8 @@ class _QuizScreenState extends State<QuizScreen> {
   }
 
   void _select(String option) {
-    if (_selected != null) return;
+    if (_finished || _index < 0 || _index >= _questions.length) return;
+    if (!_questions[_index].options.contains(option)) return;
     setState(() {
       _selected = option;
       _answers[_index] = option;
@@ -239,26 +244,28 @@ class _QuizScreenState extends State<QuizScreen> {
   }
 
   Future<void> _next() async {
+    if (_finished || _index < 0 || _index >= _questions.length) return;
+    if (_answers[_index] == null) return;
     if (_index < _questions.length - 1) {
       setState(() {
         _index++;
         _selected = _answers[_index];
         _showAnswer = _selected != null;
       });
-    } else {
-      setState(() => _finished = true);
-      try {
-        await _progress.recordQuiz(score: _score, total: _questions.length);
-      } on Exception {
-        if (mounted) {
-          setState(() => _saveError = 'Your quiz result could not be saved.');
-        }
+      return;
+    }
+    setState(() => _finished = true);
+    try {
+      await _progress.recordQuiz(score: _score, total: _questions.length);
+    } on Exception {
+      if (mounted) {
+        setState(() => _saveError = 'Your quiz result could not be saved.');
       }
     }
   }
 
   void _previous() {
-    if (_index == 0) return;
+    if (_finished || _index <= 0 || _index >= _questions.length) return;
     setState(() {
       _index--;
       _selected = _answers[_index];
@@ -381,7 +388,7 @@ class _QuestionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final isCorrect = selected?.toLowerCase() == question.answer.toLowerCase();
+    final isCorrect = _isCorrectAnswer(selected, question.answer);
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(20),
@@ -452,8 +459,7 @@ class _QuestionCard extends StatelessWidget {
             const SizedBox(height: 16),
             ...question.options.indexed.map((entry) {
               final option = entry.$2;
-              final isAnswer =
-                  option.toLowerCase() == question.answer.toLowerCase();
+              final isAnswer = _isCorrectAnswer(option, question.answer);
               final isSelected = option == selected;
               Color? bg;
               Color? fg;
@@ -476,7 +482,7 @@ class _QuestionCard extends StatelessWidget {
                   child: InkWell(
                     key: ValueKey('quiz-option-${entry.$1}'),
                     borderRadius: BorderRadius.circular(14),
-                    onTap: selected == null ? () => onSelect(option) : null,
+                    onTap: () => onSelect(option),
                     child: Container(
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
