@@ -43,29 +43,38 @@ and pronunciation audio streaming.
 
 ## Authentication and account setup
 
-No Firebase project or Firebase SDK is configured in this checkout. The current
-authentication service is a device-local adapter: account records (including
-salted password hashes) use platform secure storage, while the remembered-session
-flag is stored locally. Accounts do not sync between devices, and this is not a
-production server identity provider.
+Wordiva uses Firebase Auth for Google Sign-In (`firebase_core`, `firebase_auth`,
+and `google_sign_in` on mobile), while local email/password accounts and the
+remembered session remain in platform secure storage. Firebase configuration is
+supplied at run/build time through `--dart-define` values so no project keys are
+committed (see `lib/firebase_options.dart`).
 
-The password-reset code is generated locally and displayed in the app because
-there is no email-delivery backend. Google Sign-In reports that it is unavailable
-until configured. Do not use the local account/reset flow as production Firebase
-authentication.
+To enable the **Continue with Google** button on `http://localhost:8080`:
 
-To enable production Firebase Authentication:
+1. In Firebase Console, enable the **Google** sign-in provider under
+   Authentication > Sign-in method and add `localhost` under
+   Authentication > Settings > Authorized domains.
+2. In Google Cloud Console > APIs & Services > Credentials, edit the OAuth 2.0
+   Web client used by Firebase and add:
+   - Authorized JavaScript origins: `http://localhost:8080`
+   - Authorized redirect URIs: `http://localhost:8080/__/auth/handler`
+3. Run the web app with your Firebase web app configuration:
 
-1. Create a Firebase project and register the Android and web application IDs.
-2. Install the FlutterFire CLI and run `flutterfire configure` from `Source-Code`.
-3. Add and initialize `firebase_core` and `firebase_auth` using the generated
-   Firebase options; enable Email/Password in Firebase Authentication.
-4. Implement the Firebase-backed `AuthService` adapter for registration, sign-in,
-   password reset, change-password, session restoration, and sign-out. Replace
-   the device-local adapter at app startup. Add Google Sign-In credentials and
-   platform configuration before enabling that button.
-5. Keep Firebase configuration appropriate to each platform and never commit
-   service-account secrets.
+```powershell
+flutter run -d chrome --web-port=8080 `
+  --dart-define=FIREBASE_API_KEY=<web-api-key> `
+  --dart-define=FIREBASE_AUTH_DOMAIN=<project-id>.firebaseapp.com `
+  --dart-define=FIREBASE_PROJECT_ID=<project-id> `
+  --dart-define=FIREBASE_APP_ID=<web-app-id> `
+  --dart-define=GOOGLE_CLIENT_ID=<web-oauth-client-id>
+```
+
+On Android, also register the SHA-1 fingerprint in Firebase and supply
+`GOOGLE_CLIENT_ID` (Web client ID) via `--dart-define`. On success, the Google
+account is linked with the local user record and persisted as the active session;
+on cancellation, popup blocking, network failure, missing configuration, or
+Firebase auth errors, a readable message is shown in a SnackBar without changing
+the existing UI.
 
 ## Local preferences and notifications
 

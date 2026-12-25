@@ -1,9 +1,14 @@
-﻿import 'dart:convert';
+import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:google_sign_in/google_sign_in.dart';
+import 'package:wordiva/firebase_options.dart';
 import 'package:wordiva/models/user_profile.dart';
 
 class AuthException implements Exception {
@@ -45,7 +50,7 @@ abstract class SecureStore {
 
 class FlutterSecureStore implements SecureStore {
   FlutterSecureStore([FlutterSecureStorage? storage])
-      : _storage = storage ?? const FlutterSecureStorage();
+    : _storage = storage ?? const FlutterSecureStorage();
   final FlutterSecureStorage _storage;
   @override
   Future<String?> read(String key) => _storage.read(key: key);
@@ -71,11 +76,137 @@ class MemorySecureStore implements SecureStore {
   }
 }
 
+class GoogleIdentity {
+  const GoogleIdentity({required this.email, this.displayName, this.id});
+  final String email;
+  final String? displayName;
+  final String? id;
+}
+
+abstract class GoogleSignInAdapter {
+  Future<GoogleIdentity> signIn();
+  Future<void> signOut();
+}
+
+String _mapFirebaseError(String code, String? message) {
+  return switch (code) {
+    'account-exists-with-different-credential' => 'An account with this email already exists with a different sign-in method.',
+    'invalid-credential' ||
+    'invalid-verification-code' ||
+    'invalid-verification-id' =>
+      'Google authentication failed. Please try again.',
+    'operation-not-allowed' =>
+      'Google Sign-In is not enabled in Firebase Authentication.',
+    'popup-blocked' => 'Your browser blocked the Google sign-in popup. Allow popups and try again.',
+    'popup-closed-by-user' ||
+    'cancelled-popup-request' ||
+    'web-context-canceled' => 'Google Sign-In was cancelled.',
+    'network-request-failed' =>
+      'Network error. Check your connection and try again.',
+    'unauthorized-domain' => 'This domain is not authorized for Google Sign-In. Add http://localhost:8080 in Firebase Authentication settings.',
+    'user-disabled' => 'This account has been disabled.',
+    _ => message ?? 'Google Sign-In failed ($code).',
+  };
+}
+
+String _mapGoogleError(Object error) {
+  if (error is AuthException) return error.message;
+  if (error is FirebaseAuthException || error is FirebaseException) {
+    return _mapFirebaseError((error as FirebaseException).code, error.message);
+  }
+  final text = error.toString().toLowerCase();
+  if (text.contains('popup_closed') ||
+      text.contains('popup-closed') ||
+      text.contains('cancel')) {
+    return 'Google Sign-In was cancelled.';
+  }
+  if (text.contains('network_error') || text.contains('socketexception')) {
+    return 'Network error. Check your connection and try again.';
+  }
+  if (text.contains('clientid') || text.contains('client_id')) {
+    return 'Google Sign-In is not configured. Check your Firebase and OAuth client settings.';
+  }
+  return 'Google Sign-In failed. Please try again.';
+}
+
+class _FirebaseGoogleSignInAdapter implements GoogleSignInAdapter {
+  FirebaseAuth get _auth => FirebaseAuth.instance;
+  GoogleSignIn? _googleSignIn;
+
+  @override
+  Future<GoogleIdentity> signIn() async {
+    try {
+      if (kIsWeb) {
+        final credential = await _auth.signInWithPopup(GoogleAuthProvider());
+        final user = credential.user;
+        if (user == null || (user.email ?? '').trim().isEmpty) {
+          throw const AuthException('Google did not return an email address.');
+        }
+        return GoogleIdentity(
+          email: user.email!,
+          displayName: user.displayName,
+          id: user.uid,
+        );
+      }
+      final google = _googleSignIn ??= GoogleSignIn(
+        clientId: kGoogleClientId.isEmpty ? null : kGoogleClientId,
+        scopes: const ['email', 'profile'],
+      );
+      final account = await google.signIn();
+      if (account == null) {
+        throw const AuthException('Google Sign-In was cancelled.');
+      }
+      final authentication = await account.authentication;
+      final credential = GoogleAuthProvider.credential(
+        idToken: authentication.idToken,
+        accessToken: authentication.accessToken,
+      );
+      final result = await _auth.signInWithCredential(credential);
+      final user = result.user;
+      if (user == null || (user.email ?? '').trim().isEmpty) {
+        throw const AuthException('Google did not return an email address.');
+      }
+      return GoogleIdentity(
+        email: user.email!,
+        displayName: user.displayName,
+        id: user.uid,
+      );
+    } catch (e) {
+      throw AuthException(_mapGoogleError(e));
+    }
+  }
+
+  @override
+  Future<void> signOut() async {
+    if (Firebase.apps.isNotEmpty) {
+      try {
+        await _auth.signOut();
+      } catch (_) {}
+    }
+    final google = _googleSignIn;
+    if (google != null) {
+      try {
+        await google.signOut();
+      } catch (_) {}
+    }
+  }
+}
+
 class AuthService {
-  AuthService({SecureStore? secureStore})
-      : _secure = secureStore ?? FlutterSecureStore();
+  AuthService({
+    SecureStore? secureStore,
+    GoogleSignInAdapter? googleSignInAdapter,
+    bool Function()? isFirebaseReady,
+  }) : _secure = secureStore ?? FlutterSecureStore(),
+       _google = googleSignInAdapter ?? _FirebaseGoogleSignInAdapter(),
+       _isFirebaseReady =
+           isFirebaseReady ??
+           (() =>
+               DefaultFirebaseOptions.isConfigured && Firebase.apps.isNotEmpty);
 
   final SecureStore _secure;
+  final GoogleSignInAdapter _google;
+  final bool Function() _isFirebaseReady;
   static const _usersKey = 'wordiva_users_v1';
   static const _sessionKey = 'wordiva_session_email_v1';
   static const _rememberKey = 'wordiva_remember_me_v1';
@@ -191,11 +322,10 @@ class AuthService {
       throw const AuthException('No account found for this email.');
     }
     final user = users[index];
-    final hash = _hashPassword(
-      password,
-      user.salt,
-      algorithm: user.algorithm,
-    );
+    if (user.algorithm == 'google') {
+      throw const AuthException('Sign in with Google for this account.');
+    }
+    final hash = _hashPassword(password, user.salt, algorithm: user.algorithm);
     if (hash != user.passwordHash) {
       throw const AuthException('Incorrect password.');
     }
@@ -219,6 +349,9 @@ class AuthService {
 
   Future<void> logout() async {
     await _secure.delete(_sessionKey);
+    try {
+      await _google.signOut();
+    } catch (_) {}
   }
 
   Future<bool> getRememberMe() async {
@@ -245,7 +378,9 @@ class AuthService {
     final code = (100000 + Random.secure().nextInt(900000)).toString();
     final payload = jsonEncode({
       'code': code,
-      'expiresAt': DateTime.now().add(const Duration(minutes: 15)).toIso8601String(),
+      'expiresAt': DateTime.now()
+          .add(const Duration(minutes: 15))
+          .toIso8601String(),
     });
     await _secure.write('$_resetKeyPrefix$normalized', payload);
     return code;
@@ -272,7 +407,9 @@ class AuthService {
     final expiresAt = DateTime.tryParse(decoded['expiresAt'] as String? ?? '');
     if (expiresAt == null || DateTime.now().isAfter(expiresAt)) {
       await _secure.delete('$_resetKeyPrefix$normalized');
-      throw const AuthException('This reset code has expired. Request a new one.');
+      throw const AuthException(
+        'This reset code has expired. Request a new one.',
+      );
     }
     if (code.trim() != storedCode) {
       throw const AuthException('Incorrect reset code.');
@@ -281,6 +418,9 @@ class AuthService {
     final index = users.indexWhere((u) => u.email == normalized);
     if (index < 0) {
       throw const AuthException('No account found for this email.');
+    }
+    if (users[index].algorithm == 'google') {
+      throw const AuthException('This account uses Google Sign-In.');
     }
     final salt = _makeSalt();
     users[index] = users[index].copyWith(
@@ -305,11 +445,10 @@ class AuthService {
     final index = users.indexWhere((u) => u.email == normalized);
     if (index < 0) throw const AuthException('Account not found.');
     final user = users[index];
-    if (_hashPassword(
-          currentPassword,
-          user.salt,
-          algorithm: user.algorithm,
-        ) !=
+    if (user.algorithm == 'google') {
+      throw const AuthException('This account uses Google Sign-In.');
+    }
+    if (_hashPassword(currentPassword, user.salt, algorithm: user.algorithm) !=
         user.passwordHash) {
       throw const AuthException('Current password is incorrect.');
     }
@@ -323,9 +462,60 @@ class AuthService {
   }
 
   Future<UserProfile> signInWithGoogle() async {
-    throw const AuthException(
-      'Google Sign-In is not configured. Add Firebase/Google Sign-In setup to enable it.',
+    if (!_isFirebaseReady()) {
+      throw const AuthException(
+        'Google Sign-In is not configured. Provide FIREBASE_API_KEY, '
+        'FIREBASE_AUTH_DOMAIN, FIREBASE_PROJECT_ID and FIREBASE_APP_ID via '
+        '--dart-define and enable the Google provider in Firebase.',
+      );
+    }
+    final GoogleIdentity identity;
+    try {
+      identity = await _google.signIn();
+    } catch (e) {
+      throw AuthException(_mapGoogleError(e));
+    }
+    final profile = await _upsertGoogleUser(identity);
+    await _secure.write(_rememberKey, 'true');
+    await _secure.write(_sessionKey, profile.email);
+    return profile;
+  }
+
+  Future<UserProfile> _upsertGoogleUser(GoogleIdentity identity) async {
+    final email = _normalizeEmail(identity.email);
+    if (!_isValidEmail(email)) {
+      throw const AuthException('Google did not return a valid email address.');
+    }
+    final users = await _loadUsers();
+    final index = users.indexWhere((u) => u.email == email);
+    if (index >= 0) return users[index].profile;
+    final name = (identity.displayName ?? '').trim();
+    final fallback = email
+        .split('@')
+        .first
+        .replaceAll(RegExp(r'[._-]+'), ' ')
+        .split(' ')
+        .where((part) => part.isNotEmpty)
+        .map((part) => '${part[0].toUpperCase()}${part.substring(1)}')
+        .join(' ');
+    final profile = UserProfile(
+      id: (identity.id ?? '').isNotEmpty ? identity.id! : _newId(),
+      fullName: name.isEmpty
+          ? (fallback.isEmpty ? 'Google User' : fallback)
+          : name,
+      email: email,
+      createdAt: DateTime.now(),
     );
+    users.add(
+      _StoredUser(
+        profile: profile,
+        passwordHash: '',
+        salt: '',
+        algorithm: 'google',
+      ),
+    );
+    await _saveUsers(users);
+    return profile;
   }
 
   bool _isValidEmail(String email) {
@@ -351,27 +541,26 @@ class _StoredUser {
     String? salt,
     String? algorithm,
     UserProfile? profile,
-  }) =>
-      _StoredUser(
-        profile: profile ?? this.profile,
-        passwordHash: passwordHash ?? this.passwordHash,
-        salt: salt ?? this.salt,
-        algorithm: algorithm ?? this.algorithm,
-      );
+  }) => _StoredUser(
+    profile: profile ?? this.profile,
+    passwordHash: passwordHash ?? this.passwordHash,
+    salt: salt ?? this.salt,
+    algorithm: algorithm ?? this.algorithm,
+  );
 
   Map<String, dynamic> toJson() => {
-        'profile': profile.toJson(),
-        'passwordHash': passwordHash,
-        'salt': salt,
-        'algorithm': algorithm,
-      };
+    'profile': profile.toJson(),
+    'passwordHash': passwordHash,
+    'salt': salt,
+    'algorithm': algorithm,
+  };
 
   factory _StoredUser.fromJson(Map<String, dynamic> json) => _StoredUser(
-        profile: UserProfile.fromJson(
-          (json['profile'] as Map?)?.cast<String, dynamic>() ?? const {},
-        ),
-        passwordHash: json['passwordHash'] as String? ?? '',
-        salt: json['salt'] as String? ?? '',
-        algorithm: json['algorithm'] as String? ?? 'sha256',
-      );
+    profile: UserProfile.fromJson(
+      (json['profile'] as Map?)?.cast<String, dynamic>() ?? const {},
+    ),
+    passwordHash: json['passwordHash'] as String? ?? '',
+    salt: json['salt'] as String? ?? '',
+    algorithm: json['algorithm'] as String? ?? 'sha256',
+  );
 }

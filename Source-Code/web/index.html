@@ -43,6 +43,14 @@
 
   <title>Wordiva — English, every day</title>
   <link rel="manifest" href="manifest.json">
+  <!--
+    Firebase Auth / Google OAuth for local development on http://localhost:8080:
+    - Firebase Console > Authentication > Settings > Authorized domains: localhost
+    - Google Cloud Console > Credentials > OAuth 2.0 Web client:
+        Authorized JavaScript origins: http://localhost:8080
+        Authorized redirect URIs: http://localhost:8080/__/auth/handler
+    - Pass Firebase web config and GOOGLE_CLIENT_ID via --dart-define at run/build.
+  -->
 </head>
 <body>
   <!--
