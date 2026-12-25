@@ -38,12 +38,13 @@ class _QuizScreenState extends State<QuizScreen> {
   List<_QuizQuestion> _questions = [];
   List<String?> _answers = [];
   int _index = 0;
-  String? _selected;
   bool _finished = false;
-  bool _showAnswer = false;
   String _mode = 'Daily Challenge';
   String? _activeTopic;
   String? _saveError;
+
+  String? get _currentAnswer =>
+      _index >= 0 && _index < _answers.length ? _answers[_index] : null;
 
   int get _score => _answers.indexed
       .where(
@@ -205,9 +206,7 @@ class _QuizScreenState extends State<QuizScreen> {
       _questions = qs;
       _answers = List<String?>.filled(qs.length, null);
       _index = 0;
-      _selected = null;
       _finished = false;
-      _showAnswer = false;
       _saveError = null;
     });
   }
@@ -236,22 +235,14 @@ class _QuizScreenState extends State<QuizScreen> {
   void _select(String option) {
     if (_finished || _index < 0 || _index >= _questions.length) return;
     if (!_questions[_index].options.contains(option)) return;
-    setState(() {
-      _selected = option;
-      _answers[_index] = option;
-      _showAnswer = true;
-    });
+    setState(() => _answers[_index] = option);
   }
 
   Future<void> _next() async {
     if (_finished || _index < 0 || _index >= _questions.length) return;
-    if (_answers[_index] == null) return;
+    if (_currentAnswer == null) return;
     if (_index < _questions.length - 1) {
-      setState(() {
-        _index++;
-        _selected = _answers[_index];
-        _showAnswer = _selected != null;
-      });
+      setState(() => _index++);
       return;
     }
     setState(() => _finished = true);
@@ -266,11 +257,7 @@ class _QuizScreenState extends State<QuizScreen> {
 
   void _previous() {
     if (_finished || _index <= 0 || _index >= _questions.length) return;
-    setState(() {
-      _index--;
-      _selected = _answers[_index];
-      _showAnswer = _selected != null;
-    });
+    setState(() => _index--);
   }
 
   @override
@@ -337,8 +324,8 @@ class _QuizScreenState extends State<QuizScreen> {
             question: _questions[_index],
             index: _index,
             total: _questions.length,
-            selected: _selected,
-            showAnswer: _showAnswer,
+            selected: _currentAnswer,
+            showAnswer: _currentAnswer != null,
             score: _score,
             onSelect: _select,
             onNext: _next,
@@ -540,14 +527,24 @@ class _QuestionCard extends StatelessWidget {
             const SizedBox(height: 14),
             Row(
               children: [
-                OutlinedButton(
-                  onPressed: onPrevious,
-                  child: const Text('Previous'),
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: onPrevious,
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 52),
+                    ),
+                    child: const Text('Previous'),
+                  ),
                 ),
-                const Spacer(),
-                FilledButton(
-                  onPressed: selected == null ? null : onNext,
-                  child: Text(index == total - 1 ? 'Finish' : 'Next'),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 52),
+                    ),
+                    onPressed: selected == null ? null : onNext,
+                    child: Text(index == total - 1 ? 'Finish' : 'Next'),
+                  ),
                 ),
               ],
             ),
