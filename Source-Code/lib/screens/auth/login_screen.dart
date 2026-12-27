@@ -119,20 +119,29 @@ class _LoginScreenState extends State<LoginScreen> {
 
     return Scaffold(
       backgroundColor: scheme.surfaceContainerLowest,
+      resizeToAvoidBottomInset: true,
       body: LayoutBuilder(
         builder: (context, constraints) {
-          if (constraints.maxWidth >= 900) {
+          final width = constraints.maxWidth;
+          final isWide = width >= 900;
+          final isCompact = width < 380;
+          final horizontalPadding = isWide ? 48.0 : (isCompact ? 20.0 : 24.0);
+          final verticalPadding = isWide ? 32.0 : 20.0;
+
+          if (isWide) {
             return Row(
               children: [
-                Expanded(flex: 5, child: _BrandPanel()),
+                const Expanded(flex: 5, child: _BrandPanel()),
                 Expanded(
                   flex: 6,
                   child: SafeArea(
                     child: Center(
                       child: SingleChildScrollView(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 48,
-                          vertical: 32,
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: horizontalPadding,
+                          vertical: verticalPadding,
                         ),
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 440),
@@ -153,6 +162,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             onForgotPassword: _showForgotPasswordDialog,
                             onShowSignUp: widget.onShowSignUp,
                             showCompactBrand: false,
+                            compact: false,
                           ),
                         ),
                       ),
@@ -166,28 +176,39 @@ class _LoginScreenState extends State<LoginScreen> {
           return SafeArea(
             child: Center(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
-                  vertical: 28,
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: EdgeInsets.fromLTRB(
+                  horizontalPadding,
+                  verticalPadding,
+                  horizontalPadding,
+                  verticalPadding,
                 ),
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 460),
-                  child: _LoginForm(
-                    formKey: _formKey,
-                    emailController: _emailController,
-                    passwordController: _passwordController,
-                    obscure: _obscure,
-                    loading: _loading,
-                    googleLoading: _googleLoading,
-                    error: _formError,
-                    textTheme: textTheme,
-                    scheme: scheme,
-                    onToggleObscure: () => setState(() => _obscure = !_obscure),
-                    onSubmit: _submit,
-                    onGoogle: _signInWithGoogle,
-                    onForgotPassword: _showForgotPasswordDialog,
-                    onShowSignUp: widget.onShowSignUp,
-                    showCompactBrand: true,
+                  constraints: BoxConstraints(
+                    maxWidth: 460,
+                    minWidth: 0,
+                  ),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: _LoginForm(
+                      formKey: _formKey,
+                      emailController: _emailController,
+                      passwordController: _passwordController,
+                      obscure: _obscure,
+                      loading: _loading,
+                      googleLoading: _googleLoading,
+                      error: _formError,
+                      textTheme: textTheme,
+                      scheme: scheme,
+                      onToggleObscure: () => setState(() => _obscure = !_obscure),
+                      onSubmit: _submit,
+                      onGoogle: _signInWithGoogle,
+                      onForgotPassword: _showForgotPasswordDialog,
+                      onShowSignUp: widget.onShowSignUp,
+                      showCompactBrand: true,
+                      compact: isCompact,
+                    ),
                   ),
                 ),
               ),
@@ -405,7 +426,9 @@ class _GlowCircle extends StatelessWidget {
 }
 
 class _CompactBrandHeader extends StatelessWidget {
-  const _CompactBrandHeader();
+  const _CompactBrandHeader({required this.compact});
+
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -414,13 +437,15 @@ class _CompactBrandHeader extends StatelessWidget {
     final top = isDark ? WordivaTheme.brandDarkTop : WordivaTheme.brandBlue;
     final bottom =
         isDark ? WordivaTheme.brandDarkBottom : WordivaTheme.brandSecondary;
+    final logoBox = compact ? 72.0 : 84.0;
+    final logoSize = compact ? 52.0 : 64.0;
 
     return Column(
       children: [
         Container(
-          width: 84,
-          height: 84,
-          padding: const EdgeInsets.all(10),
+          width: logoBox,
+          height: logoBox,
+          padding: EdgeInsets.all(compact ? 8 : 10),
           decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topLeft,
@@ -436,15 +461,16 @@ class _CompactBrandHeader extends StatelessWidget {
               ),
             ],
           ),
-          child: const WordivaLogo(
-            size: 64,
+          child: WordivaLogo(
+            size: logoSize,
             fallbackColor: Colors.white,
           ),
         ),
-        const SizedBox(height: 16),
+        SizedBox(height: compact ? 12 : 16),
         Text(
           'Wordiva',
-          style: textTheme.headlineSmall?.copyWith(
+          style: (compact ? textTheme.titleLarge : textTheme.headlineSmall)
+              ?.copyWith(
             fontWeight: FontWeight.w800,
             letterSpacing: -0.5,
           ),
@@ -452,6 +478,7 @@ class _CompactBrandHeader extends StatelessWidget {
         const SizedBox(height: 4),
         Text(
           'Learn English. Speak with confidence.',
+          textAlign: TextAlign.center,
           style: textTheme.bodySmall?.copyWith(
             color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
@@ -478,6 +505,7 @@ class _LoginForm extends StatelessWidget {
     required this.onForgotPassword,
     required this.onShowSignUp,
     required this.showCompactBrand,
+    required this.compact,
   });
 
   final GlobalKey<FormState> formKey;
@@ -495,34 +523,42 @@ class _LoginForm extends StatelessWidget {
   final VoidCallback onForgotPassword;
   final VoidCallback onShowSignUp;
   final bool showCompactBrand;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final busy = loading || googleLoading;
+    final titleStyle = (compact ? textTheme.headlineSmall : textTheme.headlineMedium)
+        ?.copyWith(
+      fontWeight: FontWeight.w800,
+      letterSpacing: -0.4,
+    );
+    final sectionGap = compact ? 20.0 : 28.0;
+    final fieldGap = compact ? 12.0 : 16.0;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
       children: [
         if (showCompactBrand) ...[
-          const _CompactBrandHeader(),
-          const SizedBox(height: 32),
+          _CompactBrandHeader(compact: compact),
+          SizedBox(height: compact ? 20 : 28),
         ],
         Text(
           'Welcome back',
-          style: textTheme.headlineMedium?.copyWith(
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.4,
-          ),
+          style: titleStyle,
+          textAlign: showCompactBrand ? TextAlign.center : TextAlign.start,
         ),
         const SizedBox(height: 8),
         Text(
           'Sign in to continue building your vocabulary and communication confidence.',
+          textAlign: showCompactBrand ? TextAlign.center : TextAlign.start,
           style: textTheme.bodyMedium?.copyWith(
             color: scheme.onSurfaceVariant,
             height: 1.45,
           ),
         ),
-        const SizedBox(height: 28),
+        SizedBox(height: sectionGap),
         if (error != null) ...[
           Container(
             padding: const EdgeInsets.all(14),
@@ -531,6 +567,7 @@ class _LoginForm extends StatelessWidget {
               borderRadius: BorderRadius.circular(14),
             ),
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Icon(
                   Icons.error_outline_rounded,
@@ -549,7 +586,7 @@ class _LoginForm extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 16),
         ],
         Form(
           key: formKey,
@@ -569,7 +606,7 @@ class _LoginForm extends StatelessWidget {
                 ),
                 validator: (v) => AuthService.validateEmail(v ?? ''),
               ),
-              const SizedBox(height: 16),
+              SizedBox(height: fieldGap),
               TextFormField(
                 controller: passwordController,
                 enabled: !busy,
@@ -602,6 +639,8 @@ class _LoginForm extends StatelessWidget {
                   onPressed: busy ? null : onForgotPassword,
                   style: TextButton.styleFrom(
                     padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: const Size(0, 40),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
                   child: Text(
                     'Forgot password?',
@@ -615,7 +654,7 @@ class _LoginForm extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
         FilledButton(
           style: FilledButton.styleFrom(
             minimumSize: const Size.fromHeight(52),
@@ -625,14 +664,17 @@ class _LoginForm extends StatelessWidget {
           ),
           onPressed: busy ? null : onSubmit,
           child: loading
-              ? const SizedBox(
+              ? SizedBox(
                   width: 20,
                   height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: scheme.onPrimary,
+                  ),
                 )
               : const Text('Sign in'),
         ),
-        const SizedBox(height: 24),
+        SizedBox(height: compact ? 18 : 24),
         Row(
           children: [
             Expanded(child: Divider(color: scheme.outlineVariant)),
@@ -648,23 +690,33 @@ class _LoginForm extends StatelessWidget {
             Expanded(child: Divider(color: scheme.outlineVariant)),
           ],
         ),
-        const SizedBox(height: 20),
+        SizedBox(height: compact ? 14 : 20),
         GoogleSignInButton(
           onPressed: busy ? null : onGoogle,
           isLoading: googleLoading,
         ),
-        const SizedBox(height: 28),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+        SizedBox(height: compact ? 18 : 24),
+        Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 4,
+          runSpacing: 0,
           children: [
-            Text(
-              'New to Wordiva?',
-              style: textTheme.bodyMedium?.copyWith(
-                color: scheme.onSurfaceVariant,
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                'New to Wordiva?',
+                style: textTheme.bodyMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
               ),
             ),
             TextButton(
               onPressed: busy ? null : onShowSignUp,
+              style: TextButton.styleFrom(
+                minimumSize: const Size(0, 40),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+              ),
               child: const Text('Create account'),
             ),
           ],
@@ -740,10 +792,12 @@ class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
     final textTheme = Theme.of(context).textTheme;
 
     return Dialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 440),
         child: SingleChildScrollView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: const EdgeInsets.all(24),
           child: Form(
             key: _formKey,
