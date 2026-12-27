@@ -11,7 +11,8 @@ Wordiva is a Flutter-based English vocabulary and communication practice app foc
 
 ## Features
 
-- **Branded launch experience:** Animated splash screen that transitions into the main app shell.
+- **Branded launch experience:** Animated splash screen that transitions into sign-in or restores the main app shell for a signed-in user.
+- **Account access:** Responsive Wordiva sign-in and sign-up screens with email validation, password visibility controls, password reset, and Google sign-in.
 - **Daily word workflow:** "Today?s Word" view with date navigation (previous/next day), 7-day archive, copy/pronounce actions, and learned tracking.
 - **Vocabulary learning:** Browse words, flashcards, favorites, categories, and dictionary lookup with search history/suggestions.
 - **Practice arena:** Multiple quiz modes including an 8-question mixed challenge with instant feedback, answer review, and XP/accuracy summary.
