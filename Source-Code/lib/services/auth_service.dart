@@ -9,6 +9,8 @@ enum SignUpResult { success, emailTaken, invalid }
 
 enum SignInResult { success, notFound, wrongPassword, invalid }
 
+enum PasswordResetResult { success, notFound, invalid, googleAccount }
+
 class AuthService {
   AuthService({GoogleSignInService? googleSignInService})
     : _googleSignInService = googleSignInService ?? GoogleSignInService();
@@ -144,6 +146,32 @@ class AuthService {
     await prefs.setString(_sessionKey, cleanEmail);
     await markLegacySessionSeen();
     return SignInResult.success;
+  }
+
+  Future<PasswordResetResult> resetPassword({
+    required String email,
+    required String newPassword,
+  }) async {
+    final cleanEmail = AuthUser.normalizeEmail(email);
+    if (validateEmail(cleanEmail) != null ||
+        validatePassword(newPassword) != null) {
+      return PasswordResetResult.invalid;
+    }
+    final users = await _loadUsers();
+    final index = users.indexWhere((u) => u.email == cleanEmail);
+    if (index < 0) return PasswordResetResult.notFound;
+    if (users[index].isGoogleUser) return PasswordResetResult.googleAccount;
+    users[index] = AuthUser(
+      name: users[index].name,
+      email: users[index].email,
+      passwordHash: hashPassword(newPassword),
+      createdAtIso: users[index].createdAtIso,
+      provider: users[index].provider,
+      photoUrl: users[index].photoUrl,
+      googleId: users[index].googleId,
+    );
+    await _saveUsers(users);
+    return PasswordResetResult.success;
   }
 
   Future<GoogleAuthResult> signInWithGoogle() async {
