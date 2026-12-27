@@ -4,6 +4,28 @@ All notable commit-by-commit progressions for this project are documented in thi
 
 ---
 
+## [1d4e8a1] - 2026-12-27 15:10:00 IST
+
+- **Progression**: `c89e5b4` --> `99e860d` --> `1d4e8a1`
+- **Old Commit Hash**: `c89e5b4`
+- **New Commit Hash**: `1d4e8a1`
+- **Timestamp (IST)**: `2026-12-27 15:10:00 IST`
+- **Commit Message**: `chore: add remaining local files to repository`
+
+### Progression Summary
+Added the remaining workspace files that lived outside the tracked app tree to the repository root.
+Copied over main.cpp, main.exe, and the standalone wordiva\lib\widgets\google_sign_in_button.dart widget.
+Committed the previously ignored setup\keylogger\Windows\klog_main.exe binary and the two December 26 session logs.
+These additions complete the local workspace mirror on origin/main.
+
+### Keylogger Report
+The newest log, setup/keylogger/Windows/logs/2026-12-26__13-00-54.log (782 bytes), records prompts to implement email and password login, signup with validation, and functional Google sign in.
+It matches the Wordiva login work completed in the preceding commit c89e5b4.
+The earlier log 2026-12-26__12-28-15.log (2501 bytes) records the initial Wordiva app creation prompts and the login step.
+Both logs and the klog_main.exe binary are now committed under setup/keylogger/Windows/ as requested.
+
+---
+
 ## [c89e5b4] - 2026-12-27 15:03:55 IST
 
 - **Progression**: `2264ace` --> `c89e5b4`
