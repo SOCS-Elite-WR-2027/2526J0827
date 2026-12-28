@@ -27,6 +27,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _obscure = true;
+  bool _rememberMe = true;
   bool _loading = false;
   bool _googleLoading = false;
   String? _formError;
@@ -46,6 +47,7 @@ class _LoginScreenState extends State<LoginScreen> {
     final result = await widget.authService.signIn(
       email: _emailController.text,
       password: _passwordController.text,
+      rememberMe: _rememberMe,
     );
     if (!mounted) return;
     switch (result) {
@@ -58,6 +60,15 @@ class _LoginScreenState extends State<LoginScreen> {
         setState(() => _formError = 'Incorrect password. Please try again.');
       case SignInResult.invalid:
         setState(() => _formError = 'Please check your details and try again.');
+      case SignInResult.configurationRequired:
+        setState(
+          () => _formError = 'Authentication is not configured yet. Follow the Firebase setup in README.md.',
+        );
+      case SignInResult.failed:
+        setState(
+          () => _formError =
+              'Sign-in failed. Check your connection and try again.',
+        );
     }
     if (mounted) setState(() => _loading = false);
   }
@@ -80,7 +91,8 @@ class _LoginScreenState extends State<LoginScreen> {
         case GoogleAuthStatus.cancelled:
           _formError = null;
         case GoogleAuthStatus.configMissing:
-          _formError = result.message ??
+          _formError =
+              result.message ??
               'Add your Google Web OAuth Client ID to enable Google sign in.';
         case GoogleAuthStatus.failed:
           _formError =
@@ -103,7 +115,7 @@ class _LoginScreenState extends State<LoginScreen> {
           _emailController.text = resetEmail;
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content: Text('Password updated. You can now sign in.'),
+              content: Text('If an account exists, a reset link was sent.'),
             ),
           );
         },
@@ -116,6 +128,8 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
+    final mediaQuery = MediaQuery.of(context);
+    final keyboardOpen = mediaQuery.viewInsets.bottom > 0;
 
     return Scaffold(
       backgroundColor: scheme.surfaceContainerLowest,
@@ -123,10 +137,34 @@ class _LoginScreenState extends State<LoginScreen> {
       body: LayoutBuilder(
         builder: (context, constraints) {
           final width = constraints.maxWidth;
+          final height = constraints.maxHeight;
           final isWide = width >= 900;
           final isCompact = width < 380;
-          final horizontalPadding = isWide ? 48.0 : (isCompact ? 20.0 : 24.0);
-          final verticalPadding = isWide ? 32.0 : 20.0;
+          final isShort = height < 700;
+          final horizontalPadding = isWide ? 48.0 : (isCompact ? 16.0 : 24.0);
+          final verticalPadding = isWide ? 32.0 : (isShort ? 12.0 : 20.0);
+
+          final form = _LoginForm(
+            formKey: _formKey,
+            emailController: _emailController,
+            passwordController: _passwordController,
+            obscure: _obscure,
+            rememberMe: _rememberMe,
+            loading: _loading,
+            googleLoading: _googleLoading,
+            error: _formError,
+            textTheme: textTheme,
+            scheme: scheme,
+            onToggleObscure: () => setState(() => _obscure = !_obscure),
+            onToggleRememberMe: (value) =>
+                setState(() => _rememberMe = value),
+            onSubmit: _submit,
+            onGoogle: _signInWithGoogle,
+            onForgotPassword: _showForgotPasswordDialog,
+            onShowSignUp: widget.onShowSignUp,
+            showCompactBrand: !isWide,
+            compact: isCompact || isShort,
+          );
 
           if (isWide) {
             return Row(
@@ -145,25 +183,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 440),
-                          child: _LoginForm(
-                            formKey: _formKey,
-                            emailController: _emailController,
-                            passwordController: _passwordController,
-                            obscure: _obscure,
-                            loading: _loading,
-                            googleLoading: _googleLoading,
-                            error: _formError,
-                            textTheme: textTheme,
-                            scheme: scheme,
-                            onToggleObscure: () =>
-                                setState(() => _obscure = !_obscure),
-                            onSubmit: _submit,
-                            onGoogle: _signInWithGoogle,
-                            onForgotPassword: _showForgotPasswordDialog,
-                            onShowSignUp: widget.onShowSignUp,
-                            showCompactBrand: false,
-                            compact: false,
-                          ),
+                          child: form,
                         ),
                       ),
                     ),
@@ -173,45 +193,42 @@ class _LoginScreenState extends State<LoginScreen> {
             );
           }
 
+          final minContentHeight =
+              (height - (verticalPadding * 2)).clamp(0.0, double.infinity);
+
           return SafeArea(
-            child: Center(
-              child: SingleChildScrollView(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: EdgeInsets.fromLTRB(
-                  horizontalPadding,
-                  verticalPadding,
-                  horizontalPadding,
-                  verticalPadding,
-                ),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: 460,
-                    minWidth: 0,
-                  ),
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: _LoginForm(
-                      formKey: _formKey,
-                      emailController: _emailController,
-                      passwordController: _passwordController,
-                      obscure: _obscure,
-                      loading: _loading,
-                      googleLoading: _googleLoading,
-                      error: _formError,
-                      textTheme: textTheme,
-                      scheme: scheme,
-                      onToggleObscure: () => setState(() => _obscure = !_obscure),
-                      onSubmit: _submit,
-                      onGoogle: _signInWithGoogle,
-                      onForgotPassword: _showForgotPasswordDialog,
-                      onShowSignUp: widget.onShowSignUp,
-                      showCompactBrand: true,
-                      compact: isCompact,
+            child: LayoutBuilder(
+              builder: (context, safeConstraints) {
+                final safeMinHeight =
+                    (safeConstraints.maxHeight - (verticalPadding * 2))
+                        .clamp(0.0, double.infinity);
+                return Center(
+                  child: SingleChildScrollView(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: EdgeInsets.fromLTRB(
+                      horizontalPadding,
+                      verticalPadding,
+                      horizontalPadding,
+                      keyboardOpen ? verticalPadding + 8 : verticalPadding,
+                    ),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: 460,
+                        minHeight: keyboardOpen ? 0 : safeMinHeight,
+                      ),
+                      child: Align(
+                        alignment:
+                            keyboardOpen ? Alignment.topCenter : Alignment.center,
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: form,
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ),
+                );
+              },
             ),
           );
         },
@@ -229,8 +246,9 @@ class _BrandPanel extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final isDark = scheme.brightness == Brightness.dark;
     final top = isDark ? WordivaTheme.brandDarkTop : WordivaTheme.brandBlue;
-    final bottom =
-        isDark ? WordivaTheme.brandDarkBottom : WordivaTheme.brandSecondary;
+    final bottom = isDark
+        ? WordivaTheme.brandDarkBottom
+        : WordivaTheme.brandSecondary;
     final onBrand = Colors.white;
 
     const highlights = [
@@ -364,8 +382,7 @@ class _BrandPanel extends StatelessWidget {
                               const SizedBox(width: 14),
                               Expanded(
                                 child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.start,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
                                       item.title,
@@ -435,8 +452,9 @@ class _CompactBrandHeader extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final top = isDark ? WordivaTheme.brandDarkTop : WordivaTheme.brandBlue;
-    final bottom =
-        isDark ? WordivaTheme.brandDarkBottom : WordivaTheme.brandSecondary;
+    final bottom = isDark
+        ? WordivaTheme.brandDarkBottom
+        : WordivaTheme.brandSecondary;
     final logoBox = compact ? 72.0 : 84.0;
     final logoSize = compact ? 52.0 : 64.0;
 
@@ -461,19 +479,13 @@ class _CompactBrandHeader extends StatelessWidget {
               ),
             ],
           ),
-          child: WordivaLogo(
-            size: logoSize,
-            fallbackColor: Colors.white,
-          ),
+          child: WordivaLogo(size: logoSize, fallbackColor: Colors.white),
         ),
         SizedBox(height: compact ? 12 : 16),
         Text(
           'Wordiva',
           style: (compact ? textTheme.titleLarge : textTheme.headlineSmall)
-              ?.copyWith(
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.5,
-          ),
+              ?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.5),
         ),
         const SizedBox(height: 4),
         Text(
@@ -494,12 +506,14 @@ class _LoginForm extends StatelessWidget {
     required this.emailController,
     required this.passwordController,
     required this.obscure,
+    required this.rememberMe,
     required this.loading,
     required this.googleLoading,
     required this.error,
     required this.textTheme,
     required this.scheme,
     required this.onToggleObscure,
+    required this.onToggleRememberMe,
     required this.onSubmit,
     required this.onGoogle,
     required this.onForgotPassword,
@@ -512,12 +526,14 @@ class _LoginForm extends StatelessWidget {
   final TextEditingController emailController;
   final TextEditingController passwordController;
   final bool obscure;
+  final bool rememberMe;
   final bool loading;
   final bool googleLoading;
   final String? error;
   final TextTheme textTheme;
   final ColorScheme scheme;
   final VoidCallback onToggleObscure;
+  final ValueChanged<bool> onToggleRememberMe;
   final VoidCallback onSubmit;
   final VoidCallback onGoogle;
   final VoidCallback onForgotPassword;
@@ -528,11 +544,9 @@ class _LoginForm extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final busy = loading || googleLoading;
-    final titleStyle = (compact ? textTheme.headlineSmall : textTheme.headlineMedium)
-        ?.copyWith(
-      fontWeight: FontWeight.w800,
-      letterSpacing: -0.4,
-    );
+    final titleStyle =
+        (compact ? textTheme.headlineSmall : textTheme.headlineMedium)
+            ?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.4);
     final sectionGap = compact ? 20.0 : 28.0;
     final fieldGap = compact ? 12.0 : 16.0;
 
@@ -628,28 +642,90 @@ class _LoginForm extends StatelessWidget {
                     ),
                   ),
                 ),
-                validator: (v) => (v == null || v.isEmpty)
-                    ? 'Password is required'
-                    : null,
+                validator: (v) =>
+                    (v == null || v.isEmpty) ? 'Password is required' : null,
               ),
-              const SizedBox(height: 4),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton(
-                  onPressed: busy ? null : onForgotPassword,
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    minimumSize: const Size(0, 40),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  child: Text(
-                    'Forgot password?',
-                    style: textTheme.labelLarge?.copyWith(
-                      color: scheme.primary,
-                      fontWeight: FontWeight.w700,
+              const SizedBox(height: 6),
+              LayoutBuilder(
+                builder: (context, rowConstraints) {
+                  final stack = rowConstraints.maxWidth < 360;
+                  final remember = Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        width: 24,
+                        height: 24,
+                        child: Checkbox(
+                          value: rememberMe,
+                          onChanged: busy
+                              ? null
+                              : (value) => onToggleRememberMe(value ?? false),
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
+                          visualDensity: VisualDensity.compact,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Flexible(
+                        child: Text(
+                          'Remember me',
+                          style: textTheme.bodyMedium,
+                        ),
+                      ),
+                    ],
+                  );
+                  final forgot = TextButton(
+                    onPressed: busy ? null : onForgotPassword,
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      minimumSize: const Size(0, 40),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
-                  ),
-                ),
+                    child: Text(
+                      'Forgot password?',
+                      style: textTheme.labelLarge?.copyWith(
+                        color: scheme.primary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  );
+                  if (stack) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        InkWell(
+                          onTap:
+                              busy ? null : () => onToggleRememberMe(!rememberMe),
+                          borderRadius: BorderRadius.circular(8),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            child: remember,
+                          ),
+                        ),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: forgot,
+                        ),
+                      ],
+                    );
+                  }
+                  return Row(
+                    children: [
+                      Expanded(
+                        child: InkWell(
+                          onTap:
+                              busy ? null : () => onToggleRememberMe(!rememberMe),
+                          borderRadius: BorderRadius.circular(8),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            child: remember,
+                          ),
+                        ),
+                      ),
+                      forgot,
+                    ],
+                  );
+                },
               ),
             ],
           ),
@@ -743,20 +819,15 @@ class _ForgotPasswordDialog extends StatefulWidget {
 
 class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
   final _formKey = GlobalKey<FormState>();
-  late final TextEditingController _emailController =
-      TextEditingController(text: widget.initialEmail);
-  final _passwordController = TextEditingController();
-  final _confirmController = TextEditingController();
-  bool _obscurePassword = true;
-  bool _obscureConfirm = true;
+  late final TextEditingController _emailController = TextEditingController(
+    text: widget.initialEmail,
+  );
   bool _loading = false;
   String? _error;
 
   @override
   void dispose() {
     _emailController.dispose();
-    _passwordController.dispose();
-    _confirmController.dispose();
     super.dispose();
   }
 
@@ -765,9 +836,8 @@ class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
     setState(() => _error = null);
     if (!(_formKey.currentState?.validate() ?? false)) return;
     setState(() => _loading = true);
-    final result = await widget.authService.resetPassword(
-      email: _emailController.text,
-      newPassword: _passwordController.text,
+    final result = await widget.authService.sendPasswordResetEmail(
+      _emailController.text,
     );
     if (!mounted) return;
     switch (result) {
@@ -775,13 +845,16 @@ class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
         Navigator.of(context).pop();
         widget.onPasswordReset(AuthUser.normalizeEmail(_emailController.text));
         return;
-      case PasswordResetResult.notFound:
-        setState(() => _error = 'No account found for this email.');
-      case PasswordResetResult.googleAccount:
-        setState(() =>
-            _error = 'This account uses Google sign in. Continue with Google.');
       case PasswordResetResult.invalid:
         setState(() => _error = 'Please check your details and try again.');
+      case PasswordResetResult.configurationRequired:
+        setState(
+          () => _error = 'Authentication is not configured yet. Follow the Firebase setup in README.md.',
+        );
+      case PasswordResetResult.failed:
+        setState(
+          () => _error = 'Could not send the reset email. Check your connection and try again.',
+        );
     }
     if (mounted) setState(() => _loading = false);
   }
@@ -829,14 +902,16 @@ class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
                       ),
                     ),
                     IconButton(
-                      onPressed: _loading ? null : () => Navigator.of(context).pop(),
+                      onPressed: _loading
+                          ? null
+                          : () => Navigator.of(context).pop(),
                       icon: const Icon(Icons.close_rounded),
                     ),
                   ],
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Enter your Wordiva email and choose a new password to sign in again.',
+                  'We’ll send a secure password reset link if an account exists for this email.',
                   style: textTheme.bodyMedium?.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),
@@ -870,60 +945,6 @@ class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
                   ),
                   validator: (v) => AuthService.validateEmail(v ?? ''),
                 ),
-                const SizedBox(height: 14),
-                TextFormField(
-                  controller: _passwordController,
-                  enabled: !_loading,
-                  obscureText: _obscurePassword,
-                  textInputAction: TextInputAction.next,
-                  autofillHints: const [AutofillHints.newPassword],
-                  decoration: InputDecoration(
-                    labelText: 'New password',
-                    helperText: 'At least 8 characters, with letters and numbers',
-                    prefixIcon: const Icon(Icons.lock_outline_rounded),
-                    suffixIcon: IconButton(
-                      tooltip:
-                          _obscurePassword ? 'Show password' : 'Hide password',
-                      onPressed: () => setState(
-                        () => _obscurePassword = !_obscurePassword,
-                      ),
-                      icon: Icon(
-                        _obscurePassword
-                            ? Icons.visibility_outlined
-                            : Icons.visibility_off_outlined,
-                      ),
-                    ),
-                  ),
-                  validator: (v) => AuthService.validatePassword(v ?? ''),
-                ),
-                const SizedBox(height: 14),
-                TextFormField(
-                  controller: _confirmController,
-                  enabled: !_loading,
-                  obscureText: _obscureConfirm,
-                  textInputAction: TextInputAction.done,
-                  autofillHints: const [AutofillHints.newPassword],
-                  onFieldSubmitted: (_) => _submit(),
-                  decoration: InputDecoration(
-                    labelText: 'Confirm new password',
-                    prefixIcon: const Icon(Icons.lock_outline_rounded),
-                    suffixIcon: IconButton(
-                      tooltip:
-                          _obscureConfirm ? 'Show password' : 'Hide password',
-                      onPressed: () =>
-                          setState(() => _obscureConfirm = !_obscureConfirm),
-                      icon: Icon(
-                        _obscureConfirm
-                            ? Icons.visibility_outlined
-                            : Icons.visibility_off_outlined,
-                      ),
-                    ),
-                  ),
-                  validator: (v) => AuthService.validateConfirmPassword(
-                    _passwordController.text,
-                    v ?? '',
-                  ),
-                ),
                 const SizedBox(height: 22),
                 FilledButton(
                   style: FilledButton.styleFrom(
@@ -936,7 +957,7 @@ class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
                           height: 20,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Text('Update password'),
+                      : const Text('Send reset link'),
                 ),
               ],
             ),
